@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Calibrate — Sign Caption Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F6F2EA; --surface:#FFFFFF; --ink:#20242B; --ink-soft:#5B5F66; --line:#DED5C2;
+    --accent:#C0432E; --accent-soft:#F1DAD3; --mono:'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+    --sans:'Rubik', Arial, Tahoma, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{ font-family:var(--sans); background:var(--paper); color:var(--ink); -webkit-font-smoothing:antialiased; }
+
+  header{ background:var(--surface); border-bottom:1px solid var(--line); padding:18px 24px; }
+  header .inner{ max-width:1180px; margin:0 auto; }
+  .eyebrow{ font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); margin:0 0 4px; }
+  h1{ font-size:20px; margin:0 0 6px; }
+  header p{ margin:0; color:var(--ink-soft); font-size:13.5px; max-width:680px; line-height:1.5; }
+
+  main{ max-width:1180px; margin:0 auto; padding:24px 24px 60px; }
+  .layout{ display:grid; grid-template-columns:380px 1fr; gap:20px; align-items:start; }
+  @media (max-width:900px){ .layout{ grid-template-columns:1fr; } }
+
+  .panel{ background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  fieldset{ border:1px solid var(--line); border-radius:10px; padding:12px 12px 6px; margin:0 0 16px; }
+  legend{ font-size:12.5px; font-weight:600; color:var(--ink-soft); padding:0 4px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:12.5px; font-weight:600; color:var(--ink-soft); margin-bottom:6px; }
+  .field input[type=text], .field input[type=number], .field select{
+    width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:9px; font-size:14px; background:#FCFAF6; color:var(--ink);
+  }
+  .field input:focus, .field select:focus, button:focus-visible, textarea:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .field-help{ font-size:12px; color:var(--ink-soft); margin:0 0 12px; line-height:1.4; }
+  .row4{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+  .file-drop{ display:block; border:1.5px dashed var(--line); border-radius:10px; padding:14px; text-align:center; font-size:13px; color:var(--ink-soft); cursor:pointer; background:#FCFAF6; }
+  .file-drop:hover{ border-color:var(--accent); color:var(--ink); }
+  .file-drop input{ display:none; }
+
+  .image-thumb-strip{ display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+  .image-thumb{ position:relative; width:80px; border:2px solid var(--line); border-radius:10px; padding:5px; background:#FCFAF6; cursor:pointer; }
+  .image-thumb.active{ border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-soft); }
+  .image-thumb img{ width:100%; height:52px; object-fit:cover; border-radius:6px; display:block; pointer-events:none; }
+  .thumb-remove{ position:absolute; top:-8px; right:-8px; width:20px; height:20px; border-radius:50%; border:2px solid var(--surface); background:var(--ink); color:#fff; font-size:12px; line-height:1; cursor:pointer; padding:0; }
+
+  .preview-panel{ min-height:420px; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .image-edit-wrap{ position:relative; display:inline-block; max-width:100%; line-height:0; touch-action:none; }
+  .image-edit-wrap img{ display:block; max-width:100%; max-height:560px; border-radius:6px; }
+  .rect-overlay{ position:absolute; border:2px dashed var(--accent); background:rgba(192,67,46,0.12); cursor:move; min-width:20px; min-height:20px; border-radius:3px; }
+  .rect-label{ position:absolute; top:-22px; left:0; font-family:var(--mono); font-size:10px; letter-spacing:.05em; text-transform:uppercase; color:var(--accent); background:var(--surface); padding:2px 6px; border-radius:4px; white-space:nowrap; }
+  .handle{ position:absolute; width:14px; height:14px; background:var(--accent); border:2px solid #fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+  .handle-tl{ top:-8px; left:-8px; cursor:nwse-resize; } .handle-tr{ top:-8px; right:-8px; cursor:nesw-resize; }
+  .handle-bl{ bottom:-8px; left:-8px; cursor:nesw-resize; } .handle-br{ bottom:-8px; right:-8px; cursor:nwse-resize; }
+  .hint{ color:var(--ink-soft); font-size:13px; text-align:center; }
+
+  .output-panel{ margin-top:20px; }
+  .output-header{ display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+  .output-header h2{ font-size:14px; margin:0; font-family:var(--mono); }
+  .output-actions{ display:flex; gap:8px; }
+  .output-box{
+    width:100%; min-height:220px; font-family:var(--mono); font-size:12.5px; line-height:1.5; color:var(--ink);
+    background:#FCFAF6; border:1px solid var(--line); border-radius:10px; padding:14px; resize:vertical; white-space:pre;
+  }
+
+  .btn{ border:none; border-radius:10px; padding:10px 16px; font-size:13.5px; font-weight:600; cursor:pointer; }
+  .btn-sm{ padding:7px 12px; font-size:12.5px; border-radius:8px; }
+  .btn-primary{ background:var(--accent); color:#fff; }
+  .btn-primary:hover{ background:#A8392B; }
+  .btn-secondary{ background:var(--accent-soft); color:#7A2D1F; }
+  .btn-secondary:hover{ background:#E7C3B8; }
+  .toast{ position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 18px; border-radius:9px; font-size:13.5px; z-index:200; }
+  .toast[hidden]{ display:none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="inner">
+    <p class="eyebrow">Local tool — not part of the student page</p>
+    <h1>Calibrate sign positions</h1>
+    <p>Add your photos, drag the box on each one onto its blank sign, then copy the generated <code>config.js</code> below into your project. This page never uploads anything anywhere — it only runs in your browser.</p>
+  </div>
+</header>
+
+<main>
+  <div class="layout">
+    <div class="panel form-panel">
+      <fieldset>
+        <legend>Shared settings (apply to every image)</legend>
+        <div class="field"><label for="s-name">Template name</label><input type="text" id="s-name" value="Sign Caption Generator" /></div>
+        <div class="field"><label for="s-maxchars">Maximum characters</label><input type="number" id="s-maxchars" min="1" max="2000" value="120" /></div>
+        <div class="field">
+          <label for="s-font">Default font</label>
+          <select id="s-font">
+            <option value="Rubik">Rubik (Hebrew &amp; Latin)</option>
+            <option value="Arial">Arial</option>
+            <option value="Tahoma">Tahoma</option>
+            <option value="Verdana">Verdana</option>
+            <option value="Georgia">Georgia</option>
+            <option value="Times New Roman">Times New Roman</option>
+            <option value="Frank Ruhl Libre">Frank Ruhl Libre (Hebrew serif)</option>
+          </select>
+        </div>
+        <div class="row4">
+          <div class="field"><label for="s-minfont">Min font (px)</label><input type="number" id="s-minfont" min="6" max="200" value="14" /></div>
+          <div class="field"><label for="s-maxfont">Max font (px)</label><input type="number" id="s-maxfont" min="6" max="300" value="48" /></div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Images</legend>
+        <div class="image-thumb-strip" id="thumbStrip"></div>
+        <label class="file-drop" for="fileAdd">
+          <span>+ Add image(s) — you can select several at once</span>
+          <input type="file" id="fileAdd" accept="image/*" multiple />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Selected image</legend>
+        <p class="field-help" id="activeHint">No image selected yet.</p>
+        <div class="field">
+          <label for="f-path">File path (where it will live next to index.html)</label>
+          <input type="text" id="f-path" placeholder="images/photo-1.jpg" />
+        </div>
+        <div class="field">
+          <label for="f-label">Label (shown to students if there's more than one image)</label>
+          <input type="text" id="f-label" placeholder="Option 1" />
+        </div>
+        <div class="row4">
+          <div class="field" style="margin-bottom:10px;"><label for="f-x">X</label><input type="number" id="f-x" /></div>
+          <div class="field" style="margin-bottom:10px;"><label for="f-y">Y</label><input type="number" id="f-y" /></div>
+          <div class="field" style="margin-bottom:0;"><label for="f-w">Width</label><input type="number" id="f-w" /></div>
+          <div class="field" style="margin-bottom:0;"><label for="f-h">Height</label><input type="number" id="f-h" /></div>
+        </div>
+      </fieldset>
+    </div>
+
+    <div class="panel preview-panel">
+      <div class="image-edit-wrap" id="imageEditWrap" hidden>
+        <img id="bgImgPreview" alt="" />
+        <div class="rect-overlay" id="rectOverlay">
+          <span class="rect-label">Sign area</span>
+          <div class="handle handle-tl" data-handle="tl"></div>
+          <div class="handle handle-tr" data-handle="tr"></div>
+          <div class="handle handle-bl" data-handle="bl"></div>
+          <div class="handle handle-br" data-handle="br"></div>
+        </div>
+      </div>
+      <p class="hint" id="noImageHint">Add an image on the left to position its sign area here — drag the box, or use the X/Y/Width/Height fields.</p>
+    </div>
+  </div>
+
+  <div class="panel output-panel">
+    <div class="output-header">
+      <h2>config.js</h2>
+      <div class="output-actions">
+        <button type="button" id="copyBtn" class="btn btn-secondary btn-sm">Copy</button>
+        <button type="button" id="downloadOutputBtn" class="btn btn-primary btn-sm">Download config.js</button>
+      </div>
+    </div>
+    <textarea id="output" class="output-box" readonly spellcheck="false"></textarea>
+  </div>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+function escapeJsString(s) { return JSON.stringify(String(s == null ? '' : s)); }
+function uid() { return 'id_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(showToast._h);
+  showToast._h = setTimeout(function () { t.hidden = true; }, 2000);
+}
+function suggestPath(filename) {
+  var safe = filename.replace(/\s+/g, '-');
+  return 'images/' + safe;
+}
+
+var shared = { name: 'Sign Caption Generator', maxChars: 120, font: 'Rubik', minFontSize: 14, maxFontSize: 48 };
+var items = [];
+var activeIndex = -1;
+
+var $name = document.getElementById('s-name');
+var $maxchars = document.getElementById('s-maxchars');
+var $font = document.getElementById('s-font');
+var $minfont = document.getElementById('s-minfont');
+var $maxfont = document.getElementById('s-maxfont');
+
+var $fileAdd = document.getElementById('fileAdd');
+var $thumbStrip = document.getElementById('thumbStrip');
+var $editWrap = document.getElementById('imageEditWrap');
+var $bgImgPreview = document.getElementById('bgImgPreview');
+var $rectOverlay = document.getElementById('rectOverlay');
+var $noImageHint = document.getElementById('noImageHint');
+var $activeHint = document.getElementById('activeHint');
+
+var $path = document.getElementById('f-path');
+var $label = document.getElementById('f-label');
+var $x = document.getElementById('f-x');
+var $y = document.getElementById('f-y');
+var $w = document.getElementById('f-w');
+var $h = document.getElementById('f-h');
+
+var $output = document.getElementById('output');
+
+function activeItem() {
+  if (activeIndex < 0 || !items[activeIndex]) return null;
+  return items[activeIndex];
+}
+
+$name.addEventListener('input', function () { shared.name = $name.value; regenerateOutput(); });
+$maxchars.addEventListener('input', function () { shared.maxChars = Math.max(1, parseInt($maxchars.value, 10) || 1); regenerateOutput(); });
+$font.addEventListener('change', function () { shared.font = $font.value; regenerateOutput(); });
+$minfont.addEventListener('input', function () {
+  shared.minFontSize = Math.max(6, parseInt($minfont.value, 10) || 6);
+  if (shared.minFontSize > shared.maxFontSize) { shared.maxFontSize = shared.minFontSize; $maxfont.value = shared.maxFontSize; }
+  regenerateOutput();
+});
+$maxfont.addEventListener('input', function () {
+  shared.maxFontSize = Math.max(6, parseInt($maxfont.value, 10) || 6);
+  if (shared.maxFontSize < shared.minFontSize) { shared.minFontSize = shared.maxFontSize; $minfont.value = shared.minFontSize; }
+  regenerateOutput();
+});
+
+$fileAdd.addEventListener('change', function (e) {
+  var files = Array.prototype.slice.call(e.target.files || []);
+  if (!files.length) return;
+  var remaining = files.length;
+  files.forEach(function (file) {
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var dataUrl = ev.target.result;
+      var img = new Image();
+      img.onload = function () {
+        var it = {
+          id: uid(),
+          fileName: file.name,
+          dataUrl: dataUrl,
+          imageW: img.naturalWidth,
+          imageH: img.naturalHeight,
+          srcPath: suggestPath(file.name),
+          label: ''
+        };
+        it.signW = Math.round(it.imageW * 0.6);
+        it.signH = Math.round(it.imageH * 0.22);
+        it.signX = Math.round((it.imageW - it.signW) / 2);
+        it.signY = Math.round((it.imageH - it.signH) / 2);
+        items.push(it);
+        renderThumbStrip();
+        selectItem(items.length - 1);
+        remaining--;
+        if (remaining === 0) $fileAdd.value = '';
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+});
+
+function renderThumbStrip() {
+  $thumbStrip.innerHTML = '';
+  items.forEach(function (it, i) {
+    var card = document.createElement('div');
+    card.className = 'image-thumb' + (i === activeIndex ? ' active' : '');
+    card.innerHTML = '<button type="button" class="thumb-remove" aria-label="Remove this image">\u00d7</button><img src="' + it.dataUrl + '" alt="" />';
+    card.addEventListener('click', function (e) {
+      if (e.target.tagName === 'BUTTON') return;
+      selectItem(i);
+    });
+    card.querySelector('.thumb-remove').addEventListener('click', function (e) {
+      e.stopPropagation();
+      items.splice(i, 1);
+      if (activeIndex >= items.length) activeIndex = items.length - 1;
+      renderThumbStrip();
+      selectItem(activeIndex);
+    });
+    $thumbStrip.appendChild(card);
+  });
+}
+
+function selectItem(idx) {
+  activeIndex = idx;
+  var it = activeItem();
+  if (!it) {
+    $editWrap.hidden = true;
+    $noImageHint.hidden = false;
+    $activeHint.textContent = 'No image selected yet.';
+    $path.value = ''; $label.value = ''; $x.value = ''; $y.value = ''; $w.value = ''; $h.value = '';
+    renderThumbStrip();
+    regenerateOutput();
+    return;
+  }
+  $bgImgPreview.src = it.dataUrl;
+  $editWrap.hidden = false;
+  $noImageHint.hidden = true;
+  $activeHint.textContent = 'Editing: ' + it.fileName + ' (' + it.imageW + '\u00d7' + it.imageH + 'px)';
+  $path.value = it.srcPath;
+  $label.value = it.label;
+  $bgImgPreview.onload = function () {
+    syncNumberInputs();
+    syncOverlay();
+  };
+  renderThumbStrip();
+  regenerateOutput();
+}
+
+$path.addEventListener('input', function () { var it = activeItem(); if (it) { it.srcPath = $path.value; regenerateOutput(); } });
+$label.addEventListener('input', function () { var it = activeItem(); if (it) { it.label = $label.value; regenerateOutput(); } });
+
+function clampRect() {
+  var it = activeItem();
+  if (!it) return;
+  it.signW = Math.max(10, Math.min(it.signW, it.imageW));
+  it.signH = Math.max(10, Math.min(it.signH, it.imageH));
+  it.signX = Math.max(0, Math.min(it.signX, it.imageW - it.signW));
+  it.signY = Math.max(0, Math.min(it.signY, it.imageH - it.signH));
+}
+function syncNumberInputs() {
+  var it = activeItem(); if (!it) return;
+  $x.value = Math.round(it.signX); $y.value = Math.round(it.signY);
+  $w.value = Math.round(it.signW); $h.value = Math.round(it.signH);
+}
+function getDisplayScale() {
+  var it = activeItem();
+  if (!it || !$bgImgPreview.clientWidth) return 1;
+  return it.imageW / $bgImgPreview.clientWidth;
+}
+function syncOverlay() {
+  var it = activeItem(); if (!it) return;
+  var scale = getDisplayScale();
+  $rectOverlay.style.left = (it.signX / scale) + 'px';
+  $rectOverlay.style.top = (it.signY / scale) + 'px';
+  $rectOverlay.style.width = (it.signW / scale) + 'px';
+  $rectOverlay.style.height = (it.signH / scale) + 'px';
+}
+
+[[$x, 'signX'], [$y, 'signY'], [$w, 'signW'], [$h, 'signH']].forEach(function (pair) {
+  pair[0].addEventListener('input', function () {
+    var it = activeItem(); if (!it) return;
+    var v = parseInt(pair[0].value, 10);
+    if (isNaN(v)) return;
+    it[pair[1]] = v;
+    clampRect();
+    syncNumberInputs();
+    syncOverlay();
+    regenerateOutput();
+  });
+});
+
+(function () {
+  var mode = null;
+  var startPointer = { x: 0, y: 0 };
+  var startRect = { x: 0, y: 0, w: 0, h: 0 };
+
+  $rectOverlay.addEventListener('pointerdown', function (e) {
+    var it = activeItem(); if (!it) return;
+    var handle = e.target.dataset && e.target.dataset.handle;
+    mode = handle || 'move';
+    startPointer = { x: e.clientX, y: e.clientY };
+    startRect = { x: it.signX, y: it.signY, w: it.signW, h: it.signH };
+    $rectOverlay.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+
+  $rectOverlay.addEventListener('pointermove', function (e) {
+    if (!mode) return;
+    var it = activeItem(); if (!it) return;
+    var scale = getDisplayScale();
+    var dx = (e.clientX - startPointer.x) * scale;
+    var dy = (e.clientY - startPointer.y) * scale;
+    if (mode === 'move') {
+      it.signX = startRect.x + dx; it.signY = startRect.y + dy;
+    } else {
+      var nx = startRect.x, ny = startRect.y, nw = startRect.w, nh = startRect.h;
+      if (mode === 'br') { nw = startRect.w + dx; nh = startRect.h + dy; }
+      if (mode === 'bl') { nx = startRect.x + dx; nw = startRect.w - dx; nh = startRect.h + dy; }
+      if (mode === 'tr') { ny = startRect.y + dy; nw = startRect.w + dx; nh = startRect.h - dy; }
+      if (mode === 'tl') { nx = startRect.x + dx; ny = startRect.y + dy; nw = startRect.w - dx; nh = startRect.h - dy; }
+      it.signX = nx; it.signY = ny; it.signW = Math.max(10, nw); it.signH = Math.max(10, nh);
+    }
+    clampRect();
+    syncNumberInputs();
+    syncOverlay();
+    regenerateOutput();
+  });
+
+  function endDrag(e) {
+    if (mode && e.pointerId !== undefined) { try { $rectOverlay.releasePointerCapture(e.pointerId); } catch (err) {} }
+    mode = null;
+  }
+  $rectOverlay.addEventListener('pointerup', endDrag);
+  $rectOverlay.addEventListener('pointercancel', endDrag);
+  window.addEventListener('resize', function () { syncOverlay(); });
+})();
+
+function generateConfigJs() {
+  var lines = [];
+  lines.push('// ---------------------------------------------------------------------');
+  lines.push('// Sign Caption Generator — configuration');
+  lines.push('// Generated with calibrate.html — drop this file in next to index.html.');
+  lines.push('// ---------------------------------------------------------------------');
+  lines.push('');
+  lines.push('const CONFIG = {');
+  lines.push('  name: ' + escapeJsString(shared.name) + ',');
+  lines.push('  maxChars: ' + shared.maxChars + ',');
+  lines.push('  font: ' + escapeJsString(shared.font) + ',');
+  lines.push('  minFontSize: ' + shared.minFontSize + ',');
+  lines.push('  maxFontSize: ' + shared.maxFontSize + ',');
+  lines.push('');
+  lines.push('  images: [');
+  if (!items.length) {
+    lines.push('    // add at least one image on the left — it will show up here');
+  }
+  items.forEach(function (it, i) {
+    lines.push('    {');
+    lines.push('      src: ' + escapeJsString(it.srcPath || ('images/' + it.fileName)) + ',');
+    lines.push('      label: ' + escapeJsString(it.label || ('Option ' + (i + 1))) + ',');
+    lines.push('      signX: ' + Math.round(it.signX) + ', signY: ' + Math.round(it.signY) + ', signW: ' + Math.round(it.signW) + ', signH: ' + Math.round(it.signH));
+    lines.push('    }' + (i < items.length - 1 ? ',' : ''));
+  });
+  lines.push('  ]');
+  lines.push('};');
+  return lines.join('\n');
+}
+
+function regenerateOutput() {
+  $output.value = generateConfigJs();
+}
+
+document.getElementById('copyBtn').addEventListener('click', function () {
+  $output.select();
+  navigator.clipboard && navigator.clipboard.writeText($output.value).then(function () {
+    showToast('Copied to clipboard');
+  }).catch(function () {
+    document.execCommand('copy');
+    showToast('Copied to clipboard');
+  });
+});
+
+document.getElementById('downloadOutputBtn').addEventListener('click', function () {
+  var blob = new Blob([$output.value], { type: 'text/javascript' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = 'config.js';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  showToast('config.js downloaded');
+});
+
+regenerateOutput();
+</script>
+</body>
+</html>
